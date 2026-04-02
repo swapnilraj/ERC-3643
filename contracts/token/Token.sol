@@ -67,8 +67,11 @@ import "./IToken.sol";
 import "@onchain-id/solidity/contracts/interface/IIdentity.sol";
 import "./TokenStorage.sol";
 import "../roles/AgentRoleUpgradeable.sol";
+import "../erc-fix/IFixDescriptor.sol";
+import "../erc-fix/FixDescriptorLib.sol";
 
 contract Token is IToken, AgentRoleUpgradeable, TokenStorage {
+    using FixDescriptorLib for FixDescriptorLib.Storage;
 
     /// modifiers
 
@@ -587,9 +590,50 @@ contract Token is IToken, AgentRoleUpgradeable, TokenStorage {
         emit Approval(_owner, _spender, _amount);
     }
 
+
+    /**
+     *  @dev See {IFixDescriptor-setFixDescriptor} — sets or updates the FIX descriptor (owner only).
+     */
+    function setFixDescriptor(IFixDescriptor.FixDescriptor calldata descriptor) external onlyOwner {
+        _fixDescriptor.setDescriptor(descriptor);
+    }
+
+    /// @dev See {IFixDescriptor-getFixDescriptor}
+    function getFixDescriptor() external view override returns (IFixDescriptor.FixDescriptor memory) {
+        return _fixDescriptor.getDescriptor();
+    }
+
+    /// @dev See {IFixDescriptor-getFixRoot}
+    function getFixRoot() external view override returns (bytes32) {
+        return _fixDescriptor.getRoot();
+    }
+
+    /// @dev See {IFixDescriptor-verifyField}
+    function verifyField(
+        bytes calldata pathCBOR,
+        bytes calldata value,
+        bytes32[] calldata proof,
+        bool[] calldata directions
+    ) external view override returns (bool) {
+        return _fixDescriptor.verifyFieldProof(pathCBOR, value, proof, directions);
+    }
+
+    /**
+     *  @notice Read a chunk of SBE bytes from the SSTORE2 pointer in the active descriptor
+     */
+    function getFixSBEChunk(uint256 start, uint256 size) external view returns (bytes memory) {
+        return _fixDescriptor.getFixSBEChunk(start, size);
+    }
+
+    /// @dev See {IFixDescriptor-getDescriptorEngine} — Pattern A: embedded storage
+    function getDescriptorEngine() external pure override returns (address) {
+        return address(0);
+    }
+
     /**
      *  @dev See {ERC20-_beforeTokenTransfer}.
      */
     // solhint-disable-next-line no-empty-blocks
     function _beforeTokenTransfer(address _from, address _to, uint256 _amount) internal virtual {}
+
 }
