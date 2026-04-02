@@ -64,8 +64,6 @@
 pragma solidity 0.8.17;
 import "../compliance/modular/IModularCompliance.sol";
 import "../registry/interface/IIdentityRegistry.sol";
-import "../erc-fix/FixDescriptorLib.sol";
-
 contract TokenStorage {
     /// @dev ERC20 basic variables
     mapping(address => uint256) internal _balances;
@@ -91,12 +89,12 @@ contract TokenStorage {
     /// @dev Compliance contract linked to the onchain validator system
     IModularCompliance internal _tokenCompliance;
 
-    /// @dev ERC-FIX (FixDescriptorKit) descriptor state embedded in token (Pattern A)
-    FixDescriptorLib.Storage internal _fixDescriptor;
+    /// @dev ERC-FIX auxiliary holder (Pattern B); zero until owner calls setFixDescriptorHolder
+    address internal _fixDescriptorHolder;
 
     /**
      * @dev This empty reserved space is put in place to allow future versions to add new
      * variables without shifting down storage in the inheritance chain.
      */
-    uint256[43] private __gap;
+    uint256[48] private __gap;
 }

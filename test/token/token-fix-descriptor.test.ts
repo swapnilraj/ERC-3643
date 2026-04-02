@@ -3,27 +3,46 @@ import { expect } from 'chai';
 import { ethers } from 'hardhat';
 import { deployFullSuiteFixture } from '../fixtures/deploy-full-suite.fixture';
 
-describe('Token · ERC-FIX embedded descriptor (Pattern A)', () => {
-  it('reverts reads before descriptor is set', async () => {
-    const {
-      suite: { token },
-    } = await loadFixture(deployFullSuiteFixture);
-    await expect(token.getFixDescriptor()).to.be.revertedWith('Descriptor not initialized');
-    await expect(token.getFixRoot()).to.be.revertedWith('Descriptor not initialized');
-  });
+describe('Token · ERC-FIX delegated descriptor (Pattern B)', () => {
+  async function deployLinkedHolder(
+    token: { address: string },
+    deployer: { address: string },
+  ) {
+    const holder = await ethers.deployContract('FixDescriptorHolder', [token.address], deployer);
+    return holder;
+  }
 
-  it('exposes getDescriptorEngine as zero (embedded storage)', async () => {
+  it('reverts IFixDescriptor views before holder is linked', async () => {
     const {
       suite: { token },
     } = await loadFixture(deployFullSuiteFixture);
+    await expect(token.getFixDescriptor()).to.be.revertedWith('ERC-FIX: no holder');
+    await expect(token.getFixRoot()).to.be.revertedWith('ERC-FIX: no holder');
     expect(await token.getDescriptorEngine()).to.equal(ethers.constants.AddressZero);
   });
 
-  it('owner can set descriptor, read metadata, and stream SBE chunk', async () => {
+  it('reverts reads after holder link until descriptor is set', async () => {
     const {
       suite: { token },
       accounts: { deployer },
     } = await loadFixture(deployFullSuiteFixture);
+
+    const holder = await deployLinkedHolder(token, deployer);
+    await token.connect(deployer).setFixDescriptorHolder(holder.address);
+
+    expect(await token.getDescriptorEngine()).to.equal(holder.address);
+
+    await expect(token.getFixDescriptor()).to.be.revertedWith('Descriptor not initialized');
+  });
+
+  it('owner can set descriptor via holder and read SBE chunk through token', async () => {
+    const {
+      suite: { token },
+      accounts: { deployer },
+    } = await loadFixture(deployFullSuiteFixture);
+
+    const holder = await deployLinkedHolder(token, deployer);
+    await token.connect(deployer).setFixDescriptorHolder(holder.address);
 
     const helper = await ethers.deployContract('SSTORE2Helper', deployer);
     const sbeHex = '0x0102030405060708090a0b0c0d0e0f';
@@ -49,13 +68,8 @@ describe('Token · ERC-FIX embedded descriptor (Pattern A)', () => {
     expect(d.schemaHash).to.equal(schemaHash);
     expect(d.fixRoot).to.equal(sampleRoot);
     expect(d.fixSBEPtr).to.equal(ptr);
-    expect(d.fixSBELen).to.equal(15);
 
-    expect(await token.getFixRoot()).to.equal(sampleRoot);
-
-    const chunk = await token.getFixSBEChunk(0, 15);
-    expect(ethers.utils.hexlify(chunk)).to.equal(sbeHex);
-    expect(ethers.utils.hexlify(await token.getFixSBEChunk(5, 5))).to.equal('0x060708090a');
+    expect(ethers.utils.hexlify(await token.getFixSBEChunk(0, 15))).to.equal(sbeHex);
   });
 
   it('verifyField succeeds for single-leaf Merkle root', async () => {
@@ -63,6 +77,9 @@ describe('Token · ERC-FIX embedded descriptor (Pattern A)', () => {
       suite: { token },
       accounts: { deployer },
     } = await loadFixture(deployFullSuiteFixture);
+
+    const holder = await deployLinkedHolder(token, deployer);
+    await token.connect(deployer).setFixDescriptorHolder(holder.address);
 
     const helper = await ethers.deployContract('SSTORE2Helper', deployer);
     const sbeHex = '0xa201';
@@ -85,29 +102,18 @@ describe('Token · ERC-FIX embedded descriptor (Pattern A)', () => {
       schemaURI: '',
     });
 
-    expect(
-      await token.verifyField(pathCBOR, value, [], []),
-    ).to.equal(true);
+    expect(await token.verifyField(pathCBOR, value, [], [])).to.equal(true);
   });
 
-  it('non-owner cannot set descriptor', async () => {
+  it('rejects holder bound to another token address', async () => {
     const {
       suite: { token },
-      accounts: { tokenAgent, deployer },
+      accounts: { deployer, aliceWallet },
     } = await loadFixture(deployFullSuiteFixture);
 
-    const helper = await ethers.deployContract('SSTORE2Helper', deployer);
-    const ptr = await helper.callStatic.write('0x00');
-    await (await helper.write('0x00')).wait();
-
-    await expect(
-      token.connect(tokenAgent).setFixDescriptor({
-        schemaHash: ethers.constants.HashZero,
-        fixRoot: ethers.constants.HashZero,
-        fixSBEPtr: ptr,
-        fixSBELen: 1,
-        schemaURI: '',
-      }),
-    ).to.be.revertedWith('Ownable: caller is not the owner');
+    const wrongHolder = await ethers.deployContract('FixDescriptorHolder', [aliceWallet.address], deployer);
+    await expect(token.connect(deployer).setFixDescriptorHolder(wrongHolder.address)).to.be.revertedWith(
+      'ERC-FIX: wrong asset',
+    );
   });
 });

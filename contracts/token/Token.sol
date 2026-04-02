@@ -68,10 +68,10 @@ import "@onchain-id/solidity/contracts/interface/IIdentity.sol";
 import "./TokenStorage.sol";
 import "../roles/AgentRoleUpgradeable.sol";
 import "../erc-fix/IFixDescriptor.sol";
-import "../erc-fix/FixDescriptorLib.sol";
+import "../erc-fix/IFixDescriptorHolder.sol";
+import "../erc-fix/FixDescriptorHolder.sol";
 
 contract Token is IToken, AgentRoleUpgradeable, TokenStorage {
-    using FixDescriptorLib for FixDescriptorLib.Storage;
 
     /// modifiers
 
@@ -592,20 +592,32 @@ contract Token is IToken, AgentRoleUpgradeable, TokenStorage {
 
 
     /**
-     *  @dev See {IFixDescriptor-setFixDescriptor} — sets or updates the FIX descriptor (owner only).
+     *  @dev Link auxiliary FIX descriptor holder. Holder must have been deployed for this token.
+     */
+    function setFixDescriptorHolder(address holder) external onlyOwner {
+        require(holder != address(0), "ERC-FIX: zero holder");
+        require(IFixDescriptorHolder(holder).asset() == address(this), "ERC-FIX: wrong asset");
+        _fixDescriptorHolder = holder;
+    }
+
+    /**
+     *  @dev Sets or updates the FIX descriptor via the linked holder (owner only).
      */
     function setFixDescriptor(IFixDescriptor.FixDescriptor calldata descriptor) external onlyOwner {
-        _fixDescriptor.setDescriptor(descriptor);
+        require(_fixDescriptorHolder != address(0), "ERC-FIX: no holder");
+        IFixDescriptorHolder(_fixDescriptorHolder).setFixDescriptor(descriptor);
     }
 
     /// @dev See {IFixDescriptor-getFixDescriptor}
     function getFixDescriptor() external view override returns (IFixDescriptor.FixDescriptor memory) {
-        return _fixDescriptor.getDescriptor();
+        require(_fixDescriptorHolder != address(0), "ERC-FIX: no holder");
+        return IFixDescriptor(_fixDescriptorHolder).getFixDescriptor();
     }
 
     /// @dev See {IFixDescriptor-getFixRoot}
     function getFixRoot() external view override returns (bytes32) {
-        return _fixDescriptor.getRoot();
+        require(_fixDescriptorHolder != address(0), "ERC-FIX: no holder");
+        return IFixDescriptor(_fixDescriptorHolder).getFixRoot();
     }
 
     /// @dev See {IFixDescriptor-verifyField}
@@ -615,19 +627,21 @@ contract Token is IToken, AgentRoleUpgradeable, TokenStorage {
         bytes32[] calldata proof,
         bool[] calldata directions
     ) external view override returns (bool) {
-        return _fixDescriptor.verifyFieldProof(pathCBOR, value, proof, directions);
+        require(_fixDescriptorHolder != address(0), "ERC-FIX: no holder");
+        return IFixDescriptor(_fixDescriptorHolder).verifyField(pathCBOR, value, proof, directions);
     }
 
     /**
-     *  @notice Read a chunk of SBE bytes from the SSTORE2 pointer in the active descriptor
+     *  @notice Read a chunk of SBE bytes from the holder
      */
     function getFixSBEChunk(uint256 start, uint256 size) external view returns (bytes memory) {
-        return _fixDescriptor.getFixSBEChunk(start, size);
+        require(_fixDescriptorHolder != address(0), "ERC-FIX: no holder");
+        return FixDescriptorHolder(_fixDescriptorHolder).getFixSBEChunk(start, size);
     }
 
-    /// @dev See {IFixDescriptor-getDescriptorEngine} — Pattern A: embedded storage
-    function getDescriptorEngine() external pure override returns (address) {
-        return address(0);
+    /// @dev See {IFixDescriptor-getDescriptorEngine} — Pattern B: auxiliary holder address
+    function getDescriptorEngine() external view override returns (address) {
+        return _fixDescriptorHolder;
     }
 
     /**
