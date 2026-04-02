@@ -17,4 +17,5 @@ flat/
 
 # NPM
 gas-report
+gasReporterOutput.json
 /bin/

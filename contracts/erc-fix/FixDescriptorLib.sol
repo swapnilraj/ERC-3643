@@ -9,18 +9,27 @@ import "./FixMerkleVerifier.sol";
  * @notice Library for managing FIX descriptors in token contracts
  * @dev Use this library to add FIX descriptor functionality to any token (ERC20, ERC721, etc.)
  *      with minimal boilerplate. Compatible with upgradeable and non-upgradeable patterns.
- * 
+ *
  * Usage:
  *   using FixDescriptorLib for FixDescriptorLib.Storage;
  *   FixDescriptorLib.Storage private _fixDescriptor;
- * 
+ *
  * Then forward IFixDescriptor interface calls to the storage instance:
  *   function getFixDescriptor() external view returns (FixDescriptor memory) {
  *       return _fixDescriptor.getDescriptor();
  *   }
  */
 library FixDescriptorLib {
-    
+    /// @dev Signatures must match `IFixDescriptor` (0.8.17 cannot emit interface events from libraries)
+    event FixDescriptorSet(
+        bytes32 indexed fixRoot,
+        bytes32 indexed schemaHash,
+        address fixSBEPtr,
+        uint32 fixSBELen
+    );
+
+    event FixDescriptorUpdated(bytes32 indexed oldRoot, bytes32 indexed newRoot, address newPtr);
+
     /**
      * @notice Storage struct for FIX descriptor state
      * @dev Use this as a state variable in your token contract
@@ -46,13 +55,9 @@ library FixDescriptorLib {
         self.descriptor = descriptor;
 
         if (self.initialized) {
-            emit IFixDescriptor.FixDescriptorUpdated(
-                oldRoot,
-                descriptor.fixRoot,
-                descriptor.fixSBEPtr
-            );
+            emit FixDescriptorUpdated(oldRoot, descriptor.fixRoot, descriptor.fixSBEPtr);
         } else {
-            emit IFixDescriptor.FixDescriptorSet(
+            emit FixDescriptorSet(
                 descriptor.fixRoot,
                 descriptor.schemaHash,
                 descriptor.fixSBEPtr,
