@@ -61,7 +61,7 @@ describe('Token · ERC-FIX delegated descriptor (Pattern B)', () => {
         schemaURI: '',
       }),
     )
-      .to.emit(token, 'FixDescriptorSet')
+      .to.emit(holder, 'FixDescriptorSet')
       .withArgs(sampleRoot, schemaHash, ptr, 15);
 
     const d = await token.getFixDescriptor();
